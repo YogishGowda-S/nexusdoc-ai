@@ -7,6 +7,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
@@ -49,6 +50,7 @@ KNOWN_PRODUCTION_MODELS: dict[str, dict[str, Any]] = {
 }
 
 _PLACEHOLDER_KEYS = {"", "your_groq_api_key_here", "gsk_your_key_here", "replace_me"}
+_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 class GroqServiceError(Exception):
@@ -72,7 +74,10 @@ class GroqModelInfo:
 
 def load_env_config() -> tuple[Optional[str], str]:
     """Load GROQ_API_KEY and GROQ_MODEL from environment / .env without exposing secrets."""
-    load_dotenv(override=False)
+    if _ENV_FILE.exists():
+        load_dotenv(dotenv_path=_ENV_FILE, override=False)
+    else:
+        load_dotenv(override=False)
     raw_key = (os.getenv("GROQ_API_KEY") or "").strip()
     api_key = None if raw_key in _PLACEHOLDER_KEYS else raw_key
     model = (os.getenv("GROQ_MODEL") or DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
@@ -170,11 +175,17 @@ class GroqService:
     ) -> tuple[str, float]:
         """Execute a Groq chat completion and return (response_text, elapsed_seconds)."""
         client = self._require_client()
+        # Reasoning models (e.g., openai/gpt-oss-20b) spend tokens on internal reasoning
+        # before emitting final content; ensure sufficient budget so content isn't truncated.
+        is_reasoning_model = any(
+            tag in self.model.lower() for tag in ("gpt-oss", "deepseek-r1", "qwq")
+        )
+        effective_max_tokens = max(max_tokens, 3000) if is_reasoning_model else max_tokens
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_tokens": effective_max_tokens,
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -185,8 +196,15 @@ class GroqService:
             try:
                 completion = client.chat.completions.create(**kwargs)
                 elapsed = round(time.perf_counter() - start, 3)
-                content = completion.choices[0].message.content or ""
-                return content.strip(), elapsed
+                choice = completion.choices[0]
+                content = (choice.message.content or "").strip()
+                if not content:
+                    reason = getattr(choice, "finish_reason", "unknown")
+                    raise GroqServiceError(
+                        f"Model '{self.model}' returned empty content (finish_reason={reason}).",
+                        code="empty_response",
+                    )
+                return content, elapsed
             except AuthenticationError as exc:
                 raise GroqServiceError(
                     "Invalid Groq API key. Please verify GROQ_API_KEY in your .env file.",
