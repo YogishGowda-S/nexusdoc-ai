@@ -72,15 +72,39 @@ class GroqModelInfo:
     active: bool
 
 
+def _read_streamlit_secret(key: str) -> Optional[str]:
+    """Safely read a secret from Streamlit Cloud st.secrets when running inside Streamlit."""
+    try:
+        import streamlit as st
+        from streamlit import runtime
+
+        if not runtime.exists():
+            return None
+        val = st.secrets.get(key)
+        if val is None:
+            return None
+        text = str(val).strip()
+        return text or None
+    except Exception:
+        return None
+
+
 def load_env_config() -> tuple[Optional[str], str]:
-    """Load GROQ_API_KEY and GROQ_MODEL from environment / .env without exposing secrets."""
+    """Load GROQ_API_KEY and GROQ_MODEL from .env / env vars, falling back to Streamlit secrets."""
     if _ENV_FILE.exists():
         load_dotenv(dotenv_path=_ENV_FILE, override=False)
     else:
         load_dotenv(override=False)
+
     raw_key = (os.getenv("GROQ_API_KEY") or "").strip()
+    if raw_key in _PLACEHOLDER_KEYS:
+        raw_key = _read_streamlit_secret("GROQ_API_KEY") or ""
     api_key = None if raw_key in _PLACEHOLDER_KEYS else raw_key
-    model = (os.getenv("GROQ_MODEL") or DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
+
+    raw_model = (os.getenv("GROQ_MODEL") or "").strip()
+    if not raw_model:
+        raw_model = _read_streamlit_secret("GROQ_MODEL") or ""
+    model = raw_model or DEFAULT_GROQ_MODEL
     return api_key, model
 
 

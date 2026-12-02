@@ -349,8 +349,9 @@ def _render_api_banner(groq_service: GroqService) -> None:
         "**Groq API Key Not Configured** — AI features (Q&A, Summarization, Comparison, Quiz, Live Evaluation) "
         "require a free Groq API key.\n\n"
         "1. Create a free key at [console.groq.com/keys](https://console.groq.com/keys)\n"
-        "2. Copy `.env.example` to `.env` in the project folder and set `GROQ_API_KEY=your_key`\n"
-        "3. Restart the Streamlit server (document upload, extraction, chunking, and TF-IDF search already work offline).",
+        "2. **Local:** Copy `.env.example` to `.env` and set `GROQ_API_KEY=your_key`\n"
+        "3. **Streamlit Cloud:** Add `GROQ_API_KEY` (and optional `GROQ_MODEL`) in **App Settings → Secrets**\n"
+        "4. Restart or rerun the app (document upload, extraction, chunking, and TF-IDF search already work offline).",
         icon="🔑",
     )
 
@@ -1064,14 +1065,17 @@ def _page_settings(groq_service: GroqService) -> None:
     with col_api:
         st.subheader("Groq API & Model Selection")
         if groq_service.is_configured:
-            st.success("`GROQ_API_KEY` is configured via environment / `.env` (key value hidden for security).")
+            st.success(
+                "`GROQ_API_KEY` is configured via environment / `.env` or Streamlit Secrets "
+                "(key value hidden for security)."
+            )
         else:
-            st.error("`GROQ_API_KEY` is missing or set to a placeholder in `.env`.")
+            st.error("`GROQ_API_KEY` is missing or set to a placeholder.")
             st.markdown(
                 "To configure your key safely:\n"
-                "1. Copy `.env.example` to `.env`\n"
-                "2. Paste your free key from [console.groq.com/keys](https://console.groq.com/keys)\n"
-                "3. Restart Streamlit"
+                "1. **Local:** Copy `.env.example` to `.env` and paste your key from [console.groq.com/keys](https://console.groq.com/keys)\n"
+                "2. **Streamlit Cloud:** Add `GROQ_API_KEY` in **App Settings → Secrets**\n"
+                "3. Restart or rerun Streamlit"
             )
 
         if st.button("Fetch Available Models from My Groq Account", disabled=not groq_service.is_configured):
@@ -1102,8 +1106,9 @@ def _page_settings(groq_service: GroqService) -> None:
             st.success(f"Switched active session model to `{selected_model}`.")
 
         st.info(
-            "To change the default model permanently, set `GROQ_MODEL=<model_id>` in your `.env` file "
-            "(for example: `GROQ_MODEL=llama-3.1-8b-instant` or `GROQ_MODEL=llama-3.3-70b-versatile`)."
+            "To change the default model permanently, set `GROQ_MODEL=<model_id>` in `.env` (local) "
+            "or in Streamlit Cloud **App Settings → Secrets** "
+            "(for example: `GROQ_MODEL=llama-3.1-8b-instant` or `GROQ_MODEL=openai/gpt-oss-20b`)."
         )
 
     with col_rag:

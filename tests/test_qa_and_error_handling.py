@@ -9,7 +9,7 @@ import pytest
 
 from modules.document_qa import answer_question
 from modules.evaluator import EvalCase, run_evaluation
-from modules.groq_service import GroqService, GroqServiceError
+from modules.groq_service import GroqService, GroqServiceError, load_env_config
 from modules.quiz_generator import Quiz, QuizQuestion, evaluate_quiz_submission
 from modules.retriever import TFIDFRetriever
 from modules.text_chunker import TextChunk
@@ -144,3 +144,29 @@ def test_evaluation_pipeline_computes_real_metrics() -> None:
     assert summary.retrieval_hit_rate == 100.0
     assert summary.citation_availability_rate == 100.0
     assert summary.grounding_alignment_rate == 100.0
+
+
+def test_streamlit_secrets_fallback_and_env_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("modules.groq_service.load_dotenv", lambda **kwargs: False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+
+    secrets_map = {
+        "GROQ_API_KEY": "secret_from_streamlit_cloud",
+        "GROQ_MODEL": "openai/gpt-oss-20b",
+    }
+    monkeypatch.setattr(
+        "modules.groq_service._read_streamlit_secret",
+        lambda k: secrets_map.get(k),
+    )
+
+    key, model = load_env_config()
+    assert key == "secret_from_streamlit_cloud"
+    assert model == "openai/gpt-oss-20b"
+
+    # Local .env / environment variables must override Streamlit secrets fallback
+    monkeypatch.setenv("GROQ_API_KEY", "local_env_key")
+    monkeypatch.setenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    key2, model2 = load_env_config()
+    assert key2 == "local_env_key"
+    assert model2 == "llama-3.3-70b-versatile"

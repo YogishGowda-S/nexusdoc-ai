@@ -203,6 +203,19 @@ Then open the URL printed in your terminal (typically `http://localhost:8501`) i
 
 ---
 
+## Deploying to Streamlit Community Cloud
+
+1. Push this repository (without `.env`) to GitHub.
+2. Go to [share.streamlit.io](https://share.streamlit.io), click **Create app**, select your repository and branch (`main`), and set **Main file path** to `app.py`.
+3. Open **Advanced settings → Secrets** and add:
+   ```toml
+   GROQ_API_KEY = "gsk_your_actual_groq_api_key_here"
+   GROQ_MODEL = "openai/gpt-oss-20b"
+   ```
+4. Click **Deploy**. NexusDoc AI automatically reads `st.secrets` on Streamlit Community Cloud while keeping `.env` support for local development.
+
+---
+
 ## Screenshots
 
 Add screenshots of your running application in `docs/screenshots/` after launching locally:
